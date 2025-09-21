@@ -9,10 +9,10 @@ type EventData = {
 
 export type RndDragStartCallback = () => void;
 export type RndDragCallback = (
-  data: EventData,
+  data: EventData & { top?: number },
   scrollDelta?: number,
 ) => boolean | void;
-export type RndDragEndCallback = (data: Pick<EventData, 'left' | 'width'>) => void;
+export type RndDragEndCallback = (data: Pick<EventData, 'left' | 'width'> & { top?: number }) => void;
 
 export type Direction = "left" | "right";
 export type RndResizeStartCallback = (dir: Direction) => void;
@@ -39,7 +39,6 @@ export interface RowRndProps {
   start?: number;
   bounds?: { left: number; right: number };
   edges?: {left: boolean | string, right: boolean | string};
-
   onResizeStart?: RndResizeStartCallback;
   onResize?: RndResizeCallback;
   onResizeEnd?: RndResizeEndCallback;
@@ -49,11 +48,10 @@ export interface RowRndProps {
   // 同时传入parentRef和deltaScrollLeft时会启动自动滚动
   parentRef?: React.MutableRefObject<HTMLDivElement>;
   deltaScrollLeft?: (delta: number) => void;
-  
   children?: React.ReactNode;
-
   enableResizing?: boolean;
   enableDragging?: boolean;
   adsorptionPositions?: number[];
   adsorptionDistance?: number;
+  axis?: 'x' | 'y' | 'xy';
 }

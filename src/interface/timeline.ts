@@ -202,6 +202,10 @@ export interface EditData {
    * @description 点击时间区域事件, 返回false时阻止设置时间
    */
   onClickTimeArea?: (time: number, e: React.MouseEvent<HTMLDivElement, MouseEvent>) => boolean | undefined;
+  onRowMoveStart?: (params: { row: TimelineRow }) => void;
+  onRowMoving?: (params: { row: TimelineRow; dy: number }) => void | boolean;
+  onRowMoveEnd?: (params: { row: TimelineRow; fromIndex: number; toIndex: number }) => void;
+  onActionDrop?: (params: { action: TimelineAction; newRow: TimelineRow; start: number }) => void | boolean;
 }
 
 export interface TimelineState {
@@ -238,6 +242,8 @@ export interface TimelineState {
   setScrollLeft: (val: number) => void;
   /** 设置scroll top */
   setScrollTop: (val: number) => void;
+  getScrollLeft: () => number;
+  getScrollTop: () => number;
 }
 
 /**

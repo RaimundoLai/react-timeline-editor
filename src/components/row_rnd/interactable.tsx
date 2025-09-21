@@ -24,7 +24,9 @@ export const InteractComp: FC<{
   useEffect(() => {
     interactable.current && interactable.current.unset();
     interactable.current = interact(nodeRef.current);
-    interactRef.current = interactable.current;
+    if (interactRef) {
+      interactRef.current = interactable.current;
+    }
     setInteractions();
   }, [draggable, resizable]);
 
@@ -36,7 +38,7 @@ export const InteractComp: FC<{
         onmove: (e) => draggableOptionsRef.current.onmove && (draggableOptionsRef.current.onmove as (e: DragEvent) => any)(e),
         onend: (e) => draggableOptionsRef.current.onend && (draggableOptionsRef.current.onend as (e: DragEvent) => any)(e),
       });
-    if (resizable) interactable.current.resizable({ 
+    if (resizable) interactable.current.resizable({
       ...resizableOptionsRef.current,
       onstart: (e) => resizableOptionsRef.current.onstart && (resizableOptionsRef.current.onstart as (e: DragEvent) => any)(e),
       onmove: (e) => resizableOptionsRef.current.onmove && (resizableOptionsRef.current.onmove as (e: DragEvent) => any)(e),

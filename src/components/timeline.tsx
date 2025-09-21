@@ -114,7 +114,7 @@ export const Timeline = React.forwardRef<TimelineState, TimelineEditor>((props, 
 
   // 处理运行器相关数据
   useEffect(() => {
-    const handleTime = ({ time }) => {
+    const handleTime = ({ time }: { time: number }) => {
       handleSetCursor({ time, updateTime: false });
     };
     const handlePlay = () => setIsPlaying(true);
@@ -122,6 +122,12 @@ export const Timeline = React.forwardRef<TimelineState, TimelineEditor>((props, 
     engineRef.current.on('setTimeByTick', handleTime);
     engineRef.current.on('play', handlePlay);
     engineRef.current.on('paused', handlePaused);
+
+    return () => {
+        engineRef.current.off('setTimeByTick', handleTime);
+        engineRef.current.off('play', handlePlay);
+        engineRef.current.off('paused', handlePaused);
+    }
   }, []);
 
   // ref 数据
@@ -151,6 +157,8 @@ export const Timeline = React.forwardRef<TimelineState, TimelineEditor>((props, 
     setScrollTop: (val) => {
       scrollSync.current && scrollSync.current.setState({ scrollTop: Math.max(val, 0) });
     },
+    getScrollLeft: () => scrollSync.current?.state.scrollLeft || 0,
+    getScrollTop: () => scrollSync.current?.state.scrollTop || 0,
   }));
 
   // 监听timeline区域宽度变化
@@ -196,10 +204,10 @@ export const Timeline = React.forwardRef<TimelineState, TimelineEditor>((props, 
               scrollTop={scrollTop}
               scrollLeft={scrollLeft}
               setEditorData={handleEditorDataChange}
-              deltaScrollLeft={autoScroll && handleDeltaScrollLeft}
+              deltaScrollLeft={autoScroll ? handleDeltaScrollLeft : undefined}
               onScroll={(params) => {
                 onScroll(params);
-                onScrollVertical && onScrollVertical(params);
+                onScrollVertical?.(params);
               }}
             />
             {!hideCursor && (
@@ -215,7 +223,7 @@ export const Timeline = React.forwardRef<TimelineState, TimelineEditor>((props, 
                 editorData={editorData}
                 areaRef={areaRef}
                 scrollSync={scrollSync}
-                deltaScrollLeft={autoScroll && handleDeltaScrollLeft}
+                deltaScrollLeft={autoScroll ? handleDeltaScrollLeft : undefined}
               />
             )}
           </>

@@ -1,3 +1,4 @@
+// src/components/row_rnd/row_rnd.tsx
 import { Interactable } from '@interactjs/core/Interactable';
 import { DragEvent, ResizeEvent } from '@interactjs/types/index';
 import React, { ReactElement, useEffect, useImperativeHandle, useRef } from 'react';
@@ -13,7 +14,6 @@ export const RowDnd = React.forwardRef<RowRndApi, RowRndProps>(
       edges,
       left,
       width,
-
       start = DEFAULT_START_LEFT,
       grid = DEFAULT_MOVE_GRID,
       bounds = {
@@ -32,6 +32,7 @@ export const RowDnd = React.forwardRef<RowRndApi, RowRndProps>(
       onDrag,
       parentRef,
       deltaScrollLeft,
+      axis = 'x',
     },
     ref,
   ) => {
@@ -48,8 +49,8 @@ export const RowDnd = React.forwardRef<RowRndApi, RowRndProps>(
 
     //#region [rgba(100,120,156,0.08)] 赋值相关api
     useImperativeHandle(ref, () => ({
-      updateLeft: (left) => handleUpdateLeft(left || 0, false),
-      updateWidth: (width) => handleUpdateWidth(width, false),
+      updateLeft: (newLeft) => handleUpdateLeft(newLeft || 0, false),
+      updateWidth: (newWidth) => handleUpdateWidth(newWidth, false),
       getLeft: handleGetLeft,
       getWidth: handleGetWidth,
     }));
@@ -61,19 +62,19 @@ export const RowDnd = React.forwardRef<RowRndApi, RowRndProps>(
       handleUpdateLeft(left || 0, false);
     }, [left]);
 
-    const handleUpdateLeft = (left: number, reset = true) => {
+    const handleUpdateLeft = (newLeft: number, reset = true) => {
       if (!interactable.current || !interactable.current.target) return;
       reset && (deltaX.current = 0);
       const target = interactable.current.target as HTMLElement;
-      target.style.left = `${left}px`;
-      Object.assign(target.dataset, { left });
+      target.style.left = `${newLeft}px`;
+      Object.assign(target.dataset, { left: newLeft });
     };
-    const handleUpdateWidth = (width: number, reset = true) => {
+    const handleUpdateWidth = (newWidth: number, reset = true) => {
       if (!interactable.current || !interactable.current.target) return;
       reset && (deltaX.current = 0);
       const target = interactable.current.target as HTMLElement;
-      target.style.width = `${width}px`;
-      Object.assign(target.dataset, { width });
+      target.style.width = `${newWidth}px`;
+      Object.assign(target.dataset, { width: newWidth });
     };
     const handleGetLeft = () => {
       const target = interactable.current.target as HTMLElement;
@@ -93,13 +94,27 @@ export const RowDnd = React.forwardRef<RowRndApi, RowRndProps>(
       onDragStart && onDragStart();
     };
 
+    const moveHorizontally = (e: DragEvent) => {
+      const target = e.target;
+      if (deltaScrollLeft && parentRef?.current) {
+        const result = dealDragAutoScroll(e, (delta) => {
+          deltaScrollLeft(delta);
+          const { left, width } = target.dataset;
+          move({ preLeft: parseFloat(left), preWidth: parseFloat(width), scrollDelta: delta });
+        });
+        if (!result) return;
+      }
+      const { left, width } = target.dataset;
+      deltaX.current += e.dx;
+      move({ preLeft: parseFloat(left), preWidth: parseFloat(width) });
+    };
+
     const move = (param: { preLeft: number; preWidth: number; scrollDelta?: number }) => {
       const { preLeft, preWidth, scrollDelta } = param;
       const distance = isAdsorption.current ? adsorptionDistance : grid;
       if (Math.abs(deltaX.current) >= distance) {
-        const count = parseInt(deltaX.current / distance + '');
+        const count = parseInt(String(deltaX.current / distance));
         let curLeft = preLeft + count * distance;
-
         // 控制吸附
         let adsorption = curLeft;
         let minDis = Number.MAX_SAFE_INTEGER;
@@ -121,82 +136,78 @@ export const RowDnd = React.forwardRef<RowRndApi, RowRndProps>(
           }
           isAdsorption.current = false;
         }
-        deltaX.current = deltaX.current % distance;
-
         // 控制bounds
+        deltaX.current %= distance;
         if (curLeft < bounds.left) curLeft = bounds.left;
         else if (curLeft + preWidth > bounds.right) curLeft = bounds.right - preWidth;
 
         if (onDrag) {
-          const ret = onDrag(
-            {
-              lastLeft: preLeft,
-              left: curLeft,
-              lastWidth: preWidth,
-              width: preWidth,
-            },
-            scrollDelta,
-          );
+          const ret = onDrag({ lastLeft: preLeft, left: curLeft, lastWidth: preWidth, width: preWidth }, scrollDelta);
           if (ret === false) return;
         }
-
         handleUpdateLeft(curLeft, false);
       }
     };
 
-    const handleMove = (e: DragEvent) => {
-      const target = e.target;
+    const moveFreely = (e: DragEvent) => {
+      const target = e.target as HTMLElement;
+      const x = (parseFloat(target.getAttribute('data-x')) || 0) + e.dx;
+      const y = (parseFloat(target.getAttribute('data-y')) || 0) + e.dy;
+      target.style.transform = `translate(${x}px, ${y}px)`;
+      target.setAttribute('data-x', String(x));
+      target.setAttribute('data-y', String(y));
 
-      if (deltaScrollLeft && parentRef?.current) {
-        const result = dealDragAutoScroll(e, (delta) => {
-          deltaScrollLeft(delta);
-
-          let { left, width } = target.dataset;
-          const preLeft = parseFloat(left);
-          const preWidth = parseFloat(width);
-          deltaX.current += delta;
-          move({ preLeft, preWidth, scrollDelta: delta });
+      if (onDrag) {
+        onDrag({
+          left: x,
+          top: y,
+          width: handleGetWidth(),
+          lastLeft: 0,
+          lastWidth: 0,
         });
-        if (!result) return;
       }
-
-      let { left, width } = target.dataset;
-      const preLeft = parseFloat(left);
-      const preWidth = parseFloat(width);
-
-      deltaX.current += e.dx;
-      move({ preLeft, preWidth });
     };
 
     const handleMoveStop = (e: DragEvent) => {
-      deltaX.current = 0;
-      isAdsorption.current = false;
       stopAutoScroll();
+      isAdsorption.current = false;
+      const target = e.target as HTMLElement;
+      const x = parseFloat(target.getAttribute('data-x')) || 0;
+      const y = parseFloat(target.getAttribute('data-y')) || 0;
 
-      const target = e.target;
-      let { left, width } = target.dataset;
-      onDragEnd && onDragEnd({ left: parseFloat(left), width: parseFloat(width) });
+      target.style.transform = '';
+      target.setAttribute('data-x', '0');
+      target.setAttribute('data-y', '0');
+
+      if (axis === 'x') {
+        deltaX.current = x;
+        const { left, width } = target.dataset;
+        move({ preLeft: parseFloat(left), preWidth: parseFloat(width) });
+        onDragEnd?.({ left: handleGetLeft(), width: handleGetWidth() });
+      } else {
+        const { left, width } = target.dataset;
+        onDragEnd?.({ left: parseFloat(left) + x, width: parseFloat(width), top: y });
+      }
+
+      deltaX.current = 0;
     };
 
     const handleResizeStart = (e: ResizeEvent) => {
       deltaX.current = 0;
       isAdsorption.current = false;
       initAutoScroll();
-
-      let dir: Direction = e.edges?.right ? 'right' : 'left';
-      onResizeStart && onResizeStart(dir);
+      const dir: Direction = e.edges?.right ? 'right' : 'left';
+      onResizeStart?.(dir);
     };
 
     const resize = (param: { preLeft: number; preWidth: number; dir: 'left' | 'right' }) => {
       const { dir, preWidth, preLeft } = param;
       const distance = isAdsorption.current ? adsorptionDistance : grid;
-
       if (dir === 'left') {
         // 拖动左侧
         if (Math.abs(deltaX.current) >= distance) {
-          const count = parseInt(deltaX.current / distance + '');
+          const count = parseInt(String(deltaX.current / distance));
           let curLeft = preLeft + count * distance;
-
           // 控制吸附
           let adsorption = curLeft;
           let minDis = Number.MAX_SAFE_INTEGER;
@@ -216,32 +227,19 @@ export const RowDnd = React.forwardRef<RowRndApi, RowRndProps>(
             }
             isAdsorption.current = false;
           }
-          deltaX.current = deltaX.current % distance;
-
-          // 控制bounds
+          deltaX.current %= distance;
           const tempRight = preLeft + preWidth;
           if (curLeft < bounds.left) curLeft = bounds.left;
           const curWidth = tempRight - curLeft;
-
-          if (onResize) {
-            const ret = onResize('left', {
-              lastLeft: preLeft,
-              lastWidth: preWidth,
-              left: curLeft,
-              width: curWidth,
-            });
-            if (ret === false) return;
-          }
-
+          if (onResize?.('left', { lastLeft: preLeft, lastWidth: preWidth, left: curLeft, width: curWidth }) === false) return;
           handleUpdateLeft(curLeft, false);
           handleUpdateWidth(curWidth, false);
         }
       } else if (dir === 'right') {
         // 拖动右侧
         if (Math.abs(deltaX.current) >= distance) {
-          const count = parseInt(deltaX.current / grid + '');
+          const count = parseInt(String(deltaX.current / grid));
           let curWidth = preWidth + count * grid;
-
           // 控制吸附
           let adsorption = preLeft + curWidth;
           let minDis = Number.MAX_SAFE_INTEGER;
@@ -263,21 +261,9 @@ export const RowDnd = React.forwardRef<RowRndApi, RowRndProps>(
             }
             isAdsorption.current = false;
           }
-          deltaX.current = deltaX.current % distance;
-
-          // 控制bounds
+          deltaX.current %= distance;
           if (preLeft + curWidth > bounds.right) curWidth = bounds.right - preLeft;
-
-          if (onResize) {
-            const ret = onResize('right', {
-              lastLeft: preLeft,
-              lastWidth: preWidth,
-              left: preLeft,
-              width: curWidth,
-            });
-            if (ret === false) return;
-          }
-
+          if (onResize?.('right', { lastLeft: preLeft, lastWidth: preWidth, left: preLeft, width: curWidth }) === false) return;
           handleUpdateWidth(curWidth, false);
         }
       }
@@ -286,42 +272,41 @@ export const RowDnd = React.forwardRef<RowRndApi, RowRndProps>(
     const handleResize = (e: ResizeEvent) => {
       const target = e.target;
       const dir = e.edges?.left ? 'left' : 'right';
-
       if (deltaScrollLeft && parentRef?.current) {
         const result = dealResizeAutoScroll(e, dir, (delta) => {
           deltaScrollLeft(delta);
-
-          let { left, width } = target.dataset;
-          const preLeft = parseFloat(left);
-          const preWidth = parseFloat(width);
+          const { left, width } = target.dataset;
           deltaX.current += delta;
-          resize({ preLeft, preWidth, dir });
+          resize({ preLeft: parseFloat(left), preWidth: parseFloat(width), dir });
         });
         if (!result) return;
       }
-
-      let { left, width } = target.dataset;
-      const preLeft = parseFloat(left);
-      const preWidth = parseFloat(width);
-
+      const { left, width } = target.dataset;
       deltaX.current += dir === 'left' ? e.deltaRect.left : e.deltaRect.right;
-      resize({ preLeft, preWidth, dir });
+      resize({ preLeft: parseFloat(left), preWidth: parseFloat(width), dir });
     };
+
     const handleResizeStop = (e: ResizeEvent) => {
       deltaX.current = 0;
       isAdsorption.current = false;
       stopAutoScroll();
-
       const target = e.target;
-      let { left, width } = target.dataset;
-      let dir: Direction = e.edges?.right ? 'right' : 'left';
-      onResizeEnd &&
-        onResizeEnd(dir, {
-          left: parseFloat(left),
-          width: parseFloat(width),
-        });
+      const { left, width } = target.dataset;
+      const dir: Direction = e.edges?.right ? 'right' : 'left';
+      onResizeEnd?.(dir, { left: parseFloat(left), width: parseFloat(width) });
     };
-    //#endregion
+    const originalStyle = (children as ReactElement).props.style || {};
+
+    const positioningStyle = axis === 'x' || axis === 'xy'
+      ? { left, width, position: 'absolute' }
+      : {};
+
+    const mergedStyle = { ...originalStyle, ...positioningStyle };
+
+    const styledChild = React.cloneElement(children as ReactElement, {
+      style: mergedStyle,
+    });
+
 
     return (
       <InteractComp
@@ -329,36 +314,21 @@ export const RowDnd = React.forwardRef<RowRndApi, RowRndProps>(
         draggable={enableDragging}
         resizable={enableResizing}
         draggableOptions={{
-          lockAxis: 'x',
-          onmove: handleMove,
+          onmove: axis === 'x' ? moveHorizontally : moveFreely,
           onstart: handleMoveStart,
           onend: handleMoveStop,
-          cursorChecker: () => {
-            return null;
-          },
+          cursorChecker: () => null,
         }}
         resizableOptions={{
           axis: 'x',
           invert: 'none',
-          edges: {
-            left: true,
-            right: true,
-            top: false,
-            bottom: false,
-            ...(edges || {}),
-          },
+          edges: { left: true, right: true, top: false, bottom: false, ...(edges || {}) },
           onmove: handleResize,
           onstart: handleResizeStart,
           onend: handleResizeStop,
         }}
       >
-        {React.cloneElement(children as ReactElement, {
-          style: {
-            ...((children as ReactElement).props.style || {}),
-            left,
-            width,
-          },
-        })}
+        {styledChild}
       </InteractComp>
     );
   },

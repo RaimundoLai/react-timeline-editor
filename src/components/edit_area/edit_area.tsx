@@ -1,4 +1,4 @@
-import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { AutoSizer, Grid, GridCellRenderer, OnScrollParams } from 'react-virtualized';
 import { TimelineRow } from '../../interface/action';
 import { CommonProp } from '../../interface/common_prop';
@@ -49,6 +49,7 @@ export const EditArea = React.forwardRef<EditAreaState, EditAreaProps>((props, r
     onActionResizeEnd,
     onActionResizeStart,
     onActionResizing,
+    onActionDrop,
   } = props;
   const { dragLineData, initDragLine, updateDragLine, disposeDragLine, defaultGetAssistPosition, defaultGetMovePosition } = useDragLine();
   const editAreaRef = useRef<HTMLDivElement>();
@@ -62,27 +63,25 @@ export const EditArea = React.forwardRef<EditAreaState, EditAreaProps>((props, r
     },
   }));
 
+  const getRowByY = (y: number) => {
+    let accumulatedHeight = 0;
+    for (let i = 0; i < editorData.length; i++) {
+      const row = editorData[i];
+      const h = row.rowHeight || rowHeight;
+      if (y >= accumulatedHeight && y < accumulatedHeight + h) {
+        return { row, rowIndex: i };
+      }
+      accumulatedHeight += h;
+    }
+    const lastIndex = Math.max(0, editorData.length - 1);
+    return { row: editorData[lastIndex], rowIndex: lastIndex };
+  };
+
   const handleInitDragLine: EditData['onActionMoveStart'] = (data) => {
     if (dragLine) {
-      const assistActionIds =
-        getAssistDragLineActionIds &&
-        getAssistDragLineActionIds({
-          action: data.action,
-          row: data.row,
-          editorData,
-        });
+      const assistActionIds = getAssistDragLineActionIds?.({ ...data, editorData });
       const cursorLeft = parserTimeToPixel(cursorTime, { scaleWidth, scale, startLeft });
-      const assistPositions = defaultGetAssistPosition({
-        editorData,
-        assistActionIds,
-        action: data.action,
-        row: data.row,
-        scale,
-        scaleWidth,
-        startLeft,
-        hideCursor,
-        cursorLeft,
-      });
+      const assistPositions = defaultGetAssistPosition({ editorData, assistActionIds, ...data, scale, scaleWidth, startLeft, hideCursor, cursorLeft });
       initDragLine({ assistPositions });
     }
   };
@@ -101,7 +100,7 @@ export const EditArea = React.forwardRef<EditAreaState, EditAreaProps>((props, r
 
   /** 获取每个cell渲染内容 */
   const cellRenderer: GridCellRenderer = ({ rowIndex, key, style }) => {
-    const row = editorData[rowIndex]; // 行数据
+    const row = editorData[rowIndex];
     return (
       <EditRow
         {...props}
@@ -114,31 +113,33 @@ export const EditArea = React.forwardRef<EditAreaState, EditAreaProps>((props, r
         key={key}
         rowHeight={row?.rowHeight || rowHeight}
         rowData={row}
+        rowIndex={rowIndex}
         dragLineData={dragLineData}
+        onActionDrop={onActionDrop}
+        getRowByY={getRowByY}
         onActionMoveStart={(data) => {
           handleInitDragLine(data);
-          return onActionMoveStart && onActionMoveStart(data);
+          onActionMoveStart?.(data);
         }}
         onActionResizeStart={(data) => {
           handleInitDragLine(data);
-
-          return onActionResizeStart && onActionResizeStart(data);
+          onActionResizeStart?.(data);
         }}
         onActionMoving={(data) => {
           handleUpdateDragLine(data);
-          return onActionMoving && onActionMoving(data);
+          return onActionMoving?.(data);
         }}
         onActionResizing={(data) => {
           handleUpdateDragLine(data);
-          return onActionResizing && onActionResizing(data);
+          return onActionResizing?.(data);
         }}
         onActionResizeEnd={(data) => {
           disposeDragLine();
-          return onActionResizeEnd && onActionResizeEnd(data);
+          onActionResizeEnd?.(data);
         }}
         onActionMoveEnd={(data) => {
           disposeDragLine();
-          return onActionMoveEnd && onActionMoveEnd(data);
+          onActionMoveEnd?.(data);
         }}
       />
     );
@@ -149,8 +150,8 @@ export const EditArea = React.forwardRef<EditAreaState, EditAreaProps>((props, r
   }, [scrollTop, scrollLeft]);
 
   useEffect(() => {
-    gridRef.current.recomputeGridSize();
-  }, [editorData]);
+    gridRef.current?.recomputeGridSize();
+  }, [editorData, rowHeight]);
 
   return (
     <div ref={editAreaRef} className={prefix('edit-area')}>
@@ -188,9 +189,7 @@ export const EditArea = React.forwardRef<EditAreaState, EditAreaProps>((props, r
               rowHeight={({ index }) => heights[index] || rowHeight}
               overscanRowCount={10}
               overscanColumnCount={0}
-              onScroll={(param) => {
-                onScroll(param);
-              }}
+              onScroll={onScroll}
             />
           );
         }}
