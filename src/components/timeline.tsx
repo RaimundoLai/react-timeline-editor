@@ -17,7 +17,6 @@ export const Timeline = React.forwardRef<TimelineState, TimelineEditor>((props, 
     effects,
     editorData: data,
     scrollTop,
-    autoScroll,
     hideCursor,
     disableDrag,
     scale,
@@ -30,6 +29,8 @@ export const Timeline = React.forwardRef<TimelineState, TimelineEditor>((props, 
     autoReRender = true,
     onScroll: onScrollVertical,
   } = checkedProps;
+
+  const { autoScroll } = props;
 
   const engineRef = useRef<ITimelineEngine>(engine || new TimelineEngine());
   const domRef = useRef<HTMLDivElement>();
@@ -107,9 +108,20 @@ export const Timeline = React.forwardRef<TimelineState, TimelineEditor>((props, 
   /** 设置scrollLeft */
   const handleDeltaScrollLeft = (delta: number) => {
     // 当超过最大距离时，禁止自动滚动
-    const data = scrollSync.current.state.scrollLeft + delta;
-    if (data > scaleCount * (scaleWidth - 1) + startLeft - width) return;
-    scrollSync.current && scrollSync.current.setState({ scrollLeft: Math.max(scrollSync.current.state.scrollLeft + delta, 0) });
+    if (!scrollSync.current) {
+      return;
+    }
+
+    const currentScrollLeft = scrollSync.current.state.scrollLeft;
+    const newScrollLeft = Math.max(currentScrollLeft + delta, 0);
+    const maxScrollLeft = scaleCount * (scaleWidth - 1) + startLeft - width;
+
+
+    if (newScrollLeft > maxScrollLeft) {
+      return;
+    }
+
+    scrollSync.current.setState({ scrollLeft: newScrollLeft });
   };
 
   // 处理运行器相关数据

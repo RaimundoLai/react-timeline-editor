@@ -17,7 +17,6 @@ export type EditActionProps = CommonProp & {
   setEditorData: (params: TimelineRow[]) => void;
   handleTime: (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => number;
   areaRef: React.MutableRefObject<HTMLDivElement>;
-  /** 设置scroll left */
   deltaScrollLeft?: (delta: number) => void;
   getRowByY: (y: number) => { row: TimelineRow; rowIndex: number; };
 };
@@ -59,17 +58,16 @@ export const EditAction: FC<EditActionProps> = ({
   const rowRnd = useRef<RowRndApi>();
   const isDragWhenClick = useRef(false);
   const dragStartRowIndex = useRef(0);
-  const [ghost, setGhost] = useState<{ isDragging: boolean; left: number; top: number; width: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const { id, maxEnd, minStart, end, start, selected, flexible = true, movable = true, effectId } = action;
 
-  // 获取最大/最小 像素范围
   const leftLimit = parserTimeToPixel(minStart || 0, {
     startLeft,
     scale,
     scaleWidth,
   });
   const rightLimit = Math.min(
-    maxScaleCount * scaleWidth + startLeft, // 根据maxScaleCount限制移动范围
+    maxScaleCount * scaleWidth + startLeft,
     parserTimeToPixel(maxEnd || Number.MAX_VALUE, {
       startLeft,
       scale,
@@ -77,7 +75,6 @@ export const EditAction: FC<EditActionProps> = ({
     }),
   );
 
-  // 初始化动作坐标数据
   const [transform, setTransform] = useState(() => {
     return parserTimeToTransform({ start, end }, { startLeft, scale, scaleWidth });
   });
@@ -86,17 +83,14 @@ export const EditAction: FC<EditActionProps> = ({
     setTransform(parserTimeToTransform({ start, end }, { startLeft, scale, scaleWidth }));
   }, [end, start, startLeft, scaleWidth, scale]);
 
-  // 配置拖拽网格对其属性
   const gridSize = scaleWidth / scaleSplitCount;
 
-  // 动作的名称
   const classNames = ['action'];
   if (movable) classNames.push('action-movable');
   if (selected) classNames.push('action-selected');
   if (flexible) classNames.push('action-flexible');
   if (effects[effectId]) classNames.push(`action-effect-${effectId}`);
 
-  /** 计算scale count */
   const handleScaleCount = (left: number, width: number) => {
     const curScaleCount = getScaleCountByPixel(left + width, {
       startLeft,
@@ -106,29 +100,24 @@ export const EditAction: FC<EditActionProps> = ({
     if (curScaleCount !== scaleCount) setScaleCount(curScaleCount);
   };
 
-  //#region [rgba(100,120,156,0.08)] 回调
   const handleDragStart: RndDragStartCallback = () => {
     isDragWhenClick.current = true;
     dragStartRowIndex.current = editorData.findIndex(r => r.id === row.id);
-    setGhost({ isDragging: true, ...transform, top: 0 });
+    setIsDragging(true);
     onActionMoveStart?.({ action, row });
   };
 
-  const handleDrag: RndDragCallback = ({ left, top }) => {
-    if (!ghost) return;
-    setGhost(prev => ({ ...prev, left, top }));
-
-    const { row: hoveredRow } = getRowByY((dragStartRowIndex.current * rowHeight) + top);
-
+  const handleDrag: RndDragCallback = ({ left, top, lastLeft }) => {
     if (onActionMoving) {
-      const newStart = parserPixelToTime(left, { scaleWidth, scale, startLeft });
+      const newPos = lastLeft + left; // lastLeft is original, left is offset
+      const newStart = parserPixelToTime(newPos, { scaleWidth, scale, startLeft });
       const actionDuration = action.end - action.start;
       onActionMoving({ action, row, start: newStart, end: newStart + actionDuration });
     }
   };
 
   const handleDragEnd: RndDragEndCallback = ({ left, top }) => {
-    setGhost(null);
+    setIsDragging(false);
 
     const { row: newRow } = getRowByY((dragStartRowIndex.current * rowHeight) + top);
     const newStart = parserPixelToTime(left, { startLeft, scale, scaleWidth });
@@ -166,7 +155,6 @@ export const EditAction: FC<EditActionProps> = ({
   const nowRow: TimelineRow = { ...row, actions: [...row.actions.map(a => a.id === action.id ? nowAction : a)] };
 
   return (
-    <>
       <RowDnd
         ref={rowRnd}
         parentRef={areaRef}
@@ -201,31 +189,15 @@ export const EditAction: FC<EditActionProps> = ({
           onDoubleClick={(e) => onDoubleClickAction?.(e, { row, action, time: handleTime(e) })}
           onContextMenu={(e) => onContextMenuAction?.(e, { row, action, time: handleTime(e) })}
           className={prefix(...classNames)}
-          style={{ height: rowHeight, opacity: ghost?.isDragging ? 0.3 : 1 }}
+          style={{
+            height: rowHeight,
+            zIndex: isDragging ? 99 : 'auto'
+          }}
         >
           {getActionRender?.(nowAction, nowRow)}
           {flexible && <div className={prefix('action-left-stretch')} />}
           {flexible && <div className={prefix('action-right-stretch')} />}
         </div>
       </RowDnd>
-      {ghost?.isDragging && (
-        <div style={{
-          position: 'absolute',
-          left: 0,
-          top: 0,
-          transform: `translate(${ghost.left}px, ${ghost.top}px)`,
-          width: ghost.width,
-          height: rowHeight,
-          zIndex: 99,
-          pointerEvents: 'none',
-        }}>
-          <div className={prefix(...classNames)} style={{ height: rowHeight }}>
-            {getActionRender?.(nowAction, row)}
-            {flexible && <div className={prefix('action-left-stretch')} />}
-            {flexible && <div className={prefix('action-right-stretch')} />}
-          </div>
-        </div>
-      )}
-    </>
   );
 };
